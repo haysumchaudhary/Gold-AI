@@ -56,11 +56,14 @@ def train() -> dict:
         "median_error_pct": round(float(np.median(np.abs(np.exp(pt - y[b:]) - 1)) * 100), 2),
         "mean_premium_error_pts": round(float(err.mean() * 100), 2),
         "range_covers": round(float(np.mean(np.abs(y[b:] - pt) <= q)), 3),
-        "range_half_width_pct": round((np.exp(q) - 1) * 100, 1),
+        "range_half_width_pct": round(float((np.exp(q) - 1) * 100), 1),
     }
     art = {"model": m, "q": q, "metrics": metrics}
-    joblib.dump(art, MODEL_PATH, compress=3)
-    (HERE / "metrics.json").write_text(json.dumps(metrics, indent=2))
+    try:  # read-only hosts (e.g. Vercel) cannot save; the in-memory model is still used
+        joblib.dump(art, MODEL_PATH, compress=3)
+        (HERE / "metrics.json").write_text(json.dumps(metrics, indent=2))
+    except OSError:
+        pass
     return art
 
 

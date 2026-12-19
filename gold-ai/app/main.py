@@ -4,6 +4,7 @@ Run from the project root:  uvicorn app.main:app --reload     (docs at /docs)
 """
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 from typing import Literal, Optional
@@ -15,8 +16,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+import numpy as np
+import pandas as pd
+
 import forecast as fc
 import market
+from build_data import DATA, KARAT_FINE, OZ_G
 from gold_core import BUYBACK, CONDS, CRAFTS, FORMS, KARAT_FINE, Appraiser
 
 WEB = Path(__file__).resolve().parent.parent / "public"
@@ -28,7 +33,10 @@ SERIES = market.load_series()
 PRICES = SERIES["price"].to_numpy(float)
 OVERVIEW = market.overview(SERIES)
 BACKTEST = fc.backtest(PRICES)
-LATEST = float(PRICES[-1])
+DAILY = pd.read_csv(DATA / "gold_daily.csv")  # recent daily readings: date,price,source
+LATEST = float(DAILY["price"].iloc[-1])
+LATEST_DATE = str(DAILY["date"].iloc[-1])
+TOLA_G = 11.6638038
 
 Scenario = Literal["base", "rate_cuts", "risk_off", "strong_usd", "custom"]
 
@@ -88,7 +96,7 @@ def metadata():
         "forms": FORMS, "crafts": CRAFTS, "conditions": CONDS,
         "karats": [{"karat": k, "fineness": f} for k, f in KARAT_FINE.items()],
         "bullion_forms": ["bar", "coin"], "buyback": BUYBACK,
-        "spot": LATEST, "as_of": OVERVIEW["snapshot"]["as_of"],
+        "spot": LATEST, "as_of": LATEST_DATE,
         "scenarios": fc.SCENARIOS, "model": appraiser.metrics, "backtest": BACKTEST,
     }
 
@@ -113,6 +121,49 @@ def forecast(req: ForecastReq):
         "stats": {k: mc[k] for k in ("prob_up", "vol_ann_pct", "end_change_pct", "signal")},
         "scenario": {"key": req.scenario, "drift": d, "vol": v}, "backtest": BACKTEST, "item_per_spot": round(per_spot, 4),
     }
+
+
+HORIZONS = [("Tomorrow", "d", 1), ("3 days", "d", 3), ("1 week", "d", 7), ("1 month", "m", 1), ("3 months", "m", 3),
+            ("6 months", "m", 6), ("12 months", "m", 12), ("2 years", "m", 24)]
+
+
+@app.post("/predictor")
+def predictor(req: ForecastReq):
+    """Last-3-days comparison plus a price table from tomorrow to 2 years ahead."""
+    base = req.spot or LATEST
+    val = _value(req.model_copy(update={"spot": base}))
+    per = val["estimate"] / base
+    drift, vol = _overlay(req.scenario, req.drift_delta, req.vol_mult)
+    mc = fc.monte_carlo(PRICES, 24, drift, vol)
+    sig = mc["vol_ann_pct"] / 100
+    start = pd.Timestamp(LATEST_DATE)
+    rows = []
+    for label, unit, n in HORIZONS:
+        if unit == "d":
+            mid = base * (1 + drift / 100 * n / 365)
+            band = 1.2816 * sig * np.sqrt(n / 365)
+            lo, med, hi = mid * (1 - band), mid, mid * (1 + band)
+            date = start + pd.Timedelta(days=n)
+        else:
+            lo, med, hi = (base * mc[k][n - 1] for k in ("p10", "p50", "p90"))
+            date = start + pd.DateOffset(months=n)
+        rows.append({"label": label, "date": date.strftime("%Y-%m-%d"), "change_pct": round((med / base - 1) * 100, 1),
+                     "spot": {"p10": round(lo), "p50": round(med), "p90": round(hi)},
+                     "item": {"p10": round(lo * per), "p50": round(med * per), "p90": round(hi * per)}})
+    days, prev = [], None
+    for _, r in DAILY.tail(3).iterrows():
+        p = float(r["price"])
+        days.append({"date": r["date"], "spot": round(p, 2), "change": None if prev is None else round(p - prev, 2),
+                     "change_pct": None if prev is None else round((p / prev - 1) * 100, 2), "piece_value": round(p * per),
+                     "g24": round(p * KARAT_FINE[24] / OZ_G, 2), "g22": round(p * KARAT_FINE[22] / OZ_G, 2),
+                     "g18": round(p * KARAT_FINE[18] / OZ_G, 2)})
+        prev = p
+    first, last = days[0], days[-1]
+    px = [d["spot"] for d in days]
+    summary = {"change": round(last["spot"] - first["spot"], 2), "change_pct": round((last["spot"] / first["spot"] - 1) * 100, 2),
+               "high": max(px), "low": min(px), "avg": round(sum(px) / 3, 2), "piece_change": last["piece_value"] - first["piece_value"]}
+    return {"base": round(base, 2), "as_of": LATEST_DATE, "valuation": val, "rows": rows, "last3": {"days": days, "summary": summary},
+            "signal": mc["signal"], "scenario": req.scenario}
 
 
 @app.get("/market/overview")
@@ -140,4 +191,7 @@ def portfolio(req: BatchReq):
             "totals": {k: round(x) for k, x in tot.items()}, "end_change_pct": mc["end_change_pct"], "prob_up": mc["prob_up"]}
 
 
-app.mount("/", StaticFiles(directory=WEB, html=True), name="web")
+# Locally FastAPI serves the UI. On Vercel, public/ is served by the CDN and is not bundled
+# with the function, so mounting it there would crash the app at import time.
+if not os.environ.get("VERCEL") and (WEB / "index.html").exists():
+    app.mount("/", StaticFiles(directory=WEB, html=True), name="web")

@@ -18,6 +18,7 @@
   </div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button role="tab" data-tab="appraise" aria-selected="true">Appraise</button>
+    <button role="tab" data-tab="predict" aria-selected="false">Predict</button>
     <button role="tab" data-tab="outlook" aria-selected="false">Outlook</button>
     <button role="tab" data-tab="market" aria-selected="false">Market</button>
     <button role="tab" data-tab="vault" aria-selected="false">Vault <i id="vaultCount">0</i></button>
@@ -85,6 +86,17 @@
       </section>
     </div>
   </div>
+</section>
+
+<!-- PREDICT -->
+<section class="view" id="v-predict" hidden>
+  <h3>Last 3 days</h3>
+  <p class="note" id="l3Note"></p>
+  <div class="gridwrap"><table id="l3" class="sens"></table></div>
+  <h3 class="gap">Future price predictor</h3>
+  <div class="bar"><div class="chips" id="pScen"></div></div>
+  <p class="note" id="pNote"></p>
+  <div class="gridwrap"><table id="pTable" class="sens"></table></div>
 </section>
 
 <!-- OUTLOOK -->

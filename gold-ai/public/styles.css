@@ -141,3 +141,6 @@ footer{padding:22px clamp(16px,3vw,36px) 36px;max-width:1280px;margin:0 auto;col
   .chip,.tabs button,.primary{transition:background .15s,border-color .15s,filter .15s}
   .atrack i{transition:left .3s,width .3s}
 }
+
+h3.gap{margin-top:34px}
+.sens td small{display:block;color:var(--mute);font-size:12px;font-weight:400}

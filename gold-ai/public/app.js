@@ -3,6 +3,7 @@ const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [..
 const usd = n => (n < 0 ? "-$" : "$") + Math.abs(Math.round(n)).toLocaleString("en-US");
 const pct = (n, d = 1) => (n > 0 ? "+" : "") + n.toFixed(d) + "%";
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dmy = s => { const [y, m, d] = s.split('-'); return d ? +d + ' ' + MON[+m - 1] + ' ' + y : MON[+m - 1] + ' ' + y; };
 const ym = s => { const [y, m] = s.split("-"); return MON[+m - 1] + " " + y; };
 const UNITS = { g: { lbl: "g", g: 1, per: "gram" }, tola: { lbl: "tola", g: 11.6638038, per: "tola" }, oz: { lbl: "oz t", g: 31.1034768, per: "troy oz" } };
 const BULLION = ["bar", "coin"];
@@ -17,7 +18,7 @@ const debounce = (f, t = 220) => { let h; return () => { clearTimeout(h); h = se
 
 async function api(path, body) {
   const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined);
-  if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(Array.isArray(e.detail) ? e.detail[0].msg : r.statusText); }
+  if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(Array.isArray(e.detail) ? e.detail[0].msg : `${path} returned HTTP ${r.status}`); }
   return r.json();
 }
 const item = () => ({ weight_g: S.spec.weight_g, karat: S.spec.karat, form: S.spec.form, craft: S.spec.craft, condition: S.spec.condition, hallmarked: S.spec.hallmarked, asking_price: S.spec.asking || null, spot: S.spec.spot || null });
@@ -167,6 +168,24 @@ function drawOutlook() {
   chart($("#btChart"), { x: dates, h: 230, label: "Backtest", lines: [{ y: bt.actual, color: "#f0e6cc" }, { y: bt.predicted, color: "#e0ae4a", dash: true }], readout: i => `${dates[i]}  actual ${usd(bt.actual[i])}, predicted ${usd(bt.predicted[i])}` });
 }
 
+/* ---------- predict: last 3 days + future table ---------- */
+async function predictor() {
+  if (!valid()) return;
+  try { S.pr = await api("/predictor", { ...item(), horizon_months: 12, scenario: S.scen === "custom" ? "base" : S.scen }); drawPredict(); } catch (e) { $("#pNote").textContent = e.message; }
+}
+function drawPredict() {
+  const r = S.pr, L = r.last3, sm = L.summary, sg = n => (n > 0 ? "+" : n < 0 ? "-" : "") + usd(Math.abs(n)).replace("-", "");
+  const cls = n => n == null ? "" : n >= 0 ? "up" : "down";
+  $("#l3Note").textContent = `Gold moved ${sg(sm.change)} per ounce (${pct(sm.change_pct, 2)}) from ${dmy(L.days[0].date)} to ${dmy(L.days[2].date)}, trading between ${usd(sm.low)} and ${usd(sm.high)}. Your piece changed by ${sg(sm.piece_change)} over the same days.`;
+  const wk = g => usd(g) + (S.unit === "tola" ? "" : "");
+  $("#l3").innerHTML = `<tr><th>Day</th><th>Gold per oz</th><th>Change</th><th>Your piece</th><th>24K per gram</th><th>22K per gram</th><th>18K per gram</th></tr>` +
+    L.days.map(d => `<tr><td>${dmy(d.date)}</td><td>${usd(d.spot)}</td><td class="${cls(d.change)}">${d.change == null ? "-" : sg(d.change) + `<small>${pct(d.change_pct, 2)}</small>`}</td><td>${usd(d.piece_value)}</td><td>${wk(d.g24)}</td><td>${wk(d.g22)}</td><td>${wk(d.g18)}</td></tr>`).join("");
+  const sc = S.meta.scenarios[r.scenario];
+  $("#pNote").textContent = `From ${usd(r.base)} per ounce on ${dmy(r.as_of)}. Scenario: ${sc.label}. Short-term moves are mostly noise, so the range matters more than the middle figure.`;
+  $("#pTable").innerHTML = `<tr><th>When</th><th>Date</th><th>Gold per oz</th><th>Your piece</th><th>Change</th></tr>` + r.rows.map(x =>
+    `<tr><td>${x.label}</td><td>${dmy(x.date)}</td><td>${usd(x.spot.p50)}<small>${usd(x.spot.p10)} to ${usd(x.spot.p90)}</small></td><td>${usd(x.item.p50)}<small>${usd(x.item.p10)} to ${usd(x.item.p90)}</small></td><td class="${cls(x.change_pct)}">${pct(x.change_pct)}</td></tr>`).join("");
+}
+
 /* ---------- market ---------- */
 function drawMarket() {
   const M = S.mk, sn = M.snapshot, se = M.series, c = v => (v >= 0 ? "up" : "down");
@@ -200,17 +219,17 @@ async function drawVault() {
 }
 
 /* ---------- wiring ---------- */
-function go() { if (S.tab === "appraise") appraise(); else if (S.tab === "outlook") outlook(); }
+function go() { if (S.tab === "appraise") appraise(); else if (S.tab === "outlook") outlook(); else if (S.tab === "predict") predictor(); }
 const goSoon = debounce(go);
 function showTab(t) {
   S.tab = t;
   $$(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t));
   $$(".view").forEach(v => v.hidden = v.id !== "v-" + t);
-  if (t === "appraise") appraise(); else if (t === "outlook") outlook(); else if (t === "market") drawMarket(); else drawVault();
+  if (t === "appraise") appraise(); else if (t === "outlook") outlook(); else if (t === "predict") predictor(); else if (t === "market") drawMarket(); else drawVault();
 }
 function bind() {
   $$(".tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
-  seg($("#unitSeg"), "unit", u => { S.unit = u; setWeightField(); renderSpec(); if (S.tab === "vault") drawVault(); else if (S.last) { if (S.tab === "appraise") drawAppraise(S.last); else if (S.fc) drawOutlook(); } });
+  seg($("#unitSeg"), "unit", u => { S.unit = u; setWeightField(); renderSpec(); if (S.tab === "vault") drawVault(); else if (S.tab === "predict") { if (S.pr) drawPredict(); } else if (S.last) { if (S.tab === "appraise") drawAppraise(S.last); else if (S.fc) drawOutlook(); } });
   $("#weight").oninput = e => { S.spec.weight_g = parseFloat(e.target.value) * U().g; goSoon(); };
   $("#asking").oninput = e => { S.spec.asking = parseFloat(e.target.value) || null; goSoon(); };
   $("#spotIn").oninput = e => { S.spec.spot = parseFloat(e.target.value) || null; goSoon(); };
@@ -222,6 +241,7 @@ function bind() {
   const sc = Object.entries(S.meta.scenarios).map(([k, v]) => ({ v: k, t: v.label }));
   const drawScen = () => { chips($("#scen"), [...sc, { v: "custom", t: "Custom" }], S.scen, v => { S.scen = v; $("#customBox").hidden = v !== "custom"; drawScen(); outlook(); }); };
   drawScen();
+  chips($("#pScen"), sc, S.scen === "custom" ? "base" : S.scen, function pick(v) { S.scen = v; chips($("#pScen"), sc, v, pick); drawScen(); predictor(); });
   chips($("#vScen"), sc, S.vScen, function pick(v) { S.vScen = v; chips($("#vScen"), sc, v, pick); drawVault(); });
   const outSoon = debounce(outlook, 260), vSoon = debounce(drawVault, 260);
   $("#hor").oninput = e => { S.hor = +e.target.value; $("#horVal").textContent = S.hor + " months"; outSoon(); };
@@ -237,9 +257,9 @@ function bind() {
   try {
     [S.meta, S.mk] = await Promise.all([api("/metadata"), api("/market/overview")]);
     try { S.vault = JSON.parse(localStorage.getItem("aurum.vault") || "[]"); } catch (e) { S.vault = []; }
-    S.spec.spot = S.meta.spot; $("#spotIn").value = S.meta.spot; $("#spotTop").textContent = usd(S.meta.spot);
+    S.spec.spot = S.meta.spot; $("#spotIn").value = S.meta.spot; $("#spotTop").textContent = usd(S.meta.spot); $("#spotTop").title = "Latest reading, " + dmy(S.meta.as_of);
     const m = S.meta.model;
-    $("#foot").textContent = `Gold is priced at ${usd(S.meta.spot)} per ounce (monthly average, ${ym(S.meta.as_of)}); type a live price to override it. The premium model learned from ${m.n_listings.toLocaleString("en-US")} generated dealer-style listings, so treat figures as estimates, not an appraisal or financial advice.`;
+    $("#foot").textContent = `Gold is priced at ${usd(S.meta.spot)} per ounce (latest reading, ${dmy(S.meta.as_of)}); type a live price to override it. The premium model learned from ${m.n_listings.toLocaleString("en-US")} generated dealer-style listings, so treat figures as estimates, not an appraisal or financial advice.`;
     saveVault(); bind(); renderSpec(); setWeightField(); appraise();
   } catch (e) { $("#verdict").textContent = "Could not reach the Aurum API: " + e.message; }
 })();

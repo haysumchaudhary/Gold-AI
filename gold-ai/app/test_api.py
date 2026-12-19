@@ -56,3 +56,11 @@ def test_market_and_batch():
 def test_validation():
     assert c.post("/predict", json={**RING, "karat": 19}).status_code == 422
     assert c.post("/predict", json={**RING, "weight_g": -1}).status_code == 422
+
+
+def test_predictor_and_last3():
+    r = c.post("/predictor", json={**RING, "scenario": "base"}).json()
+    assert len(r["rows"]) == 8 and len(r["last3"]["days"]) == 3
+    assert all(x["item"]["p10"] <= x["item"]["p50"] <= x["item"]["p90"] for x in r["rows"])
+    assert r["rows"][0]["spot"]["p90"] - r["rows"][0]["spot"]["p10"] < r["rows"][-1]["spot"]["p90"] - r["rows"][-1]["spot"]["p10"]
+    assert r["last3"]["days"][0]["change"] is None and r["last3"]["summary"]["high"] >= r["last3"]["summary"]["low"]
