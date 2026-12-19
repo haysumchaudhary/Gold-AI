@@ -1,0 +1,8 @@
+{
+  "n_listings": 4000,
+  "test_r2_ratio": 0.9209,
+  "median_error_pct": 4.35,
+  "mean_premium_error_pts": 7.24,
+  "range_covers": 0.817,
+  "range_half_width_pct": 8.5
+}

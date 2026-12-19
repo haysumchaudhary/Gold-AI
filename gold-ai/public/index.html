@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurum: gold valuation and outlook</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 8h14l5 16H4z' fill='%23e0ae4a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><defs><linearGradient id="bm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6d98c"/><stop offset="1" stop-color="#b98a2e"/></linearGradient></defs><path d="M10 7h12l6 17H4z" fill="url(#bm)"/><path d="M10 7h12l-2 5H12z" fill="#fff6d6" opacity=".55"/></svg>
+    <b>Aurum</b><span>Gold valuation and outlook</span>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" data-tab="appraise" aria-selected="true">Appraise</button>
+    <button role="tab" data-tab="outlook" aria-selected="false">Outlook</button>
+    <button role="tab" data-tab="market" aria-selected="false">Market</button>
+    <button role="tab" data-tab="vault" aria-selected="false">Vault <i id="vaultCount">0</i></button>
+  </nav>
+  <div class="tools">
+    <div class="spotchip" title="Latest monthly average. Type a live price in the spec panel to override."><span>Gold</span><b id="spotTop">-</b><small>/oz</small></div>
+    <div class="seg" id="unitSeg" role="group" aria-label="Weight unit">
+      <button data-unit="g" aria-pressed="true">g</button><button data-unit="tola" aria-pressed="false">tola</button><button data-unit="oz" aria-pressed="false">oz t</button>
+    </div>
+  </div>
+</header>
+
+<main>
+<!-- APPRAISE -->
+<section class="view" id="v-appraise">
+  <form class="spec" id="spec" autocomplete="off" onsubmit="return false">
+    <h2>Piece</h2>
+    <div class="f"><label for="weight">Weight <em id="wUnit">g</em></label><input id="weight" type="number" inputmode="decimal" min="0.1" step="any" value="10"></div>
+    <div class="f"><span class="lbl">Purity</span><div class="chips" id="karats"></div></div>
+    <div class="f"><span class="lbl">Form</span><div class="chips wrap" id="forms"></div></div>
+    <div class="f" id="craftF"><span class="lbl">Craftsmanship</span><div class="chips" id="crafts"></div></div>
+    <div class="f"><span class="lbl">Condition</span><div class="chips" id="conds"></div></div>
+    <label class="check"><input type="checkbox" id="hall" checked><span>Carries a purity hallmark</span></label>
+    <h2>Deal</h2>
+    <div class="f"><label for="asking">Asking price <em>USD, optional</em></label><input id="asking" type="number" inputmode="decimal" min="1" step="any" placeholder="e.g. 1800"></div>
+    <div class="f"><label for="spotIn">Gold spot <em>USD per oz</em></label><input id="spotIn" type="number" inputmode="decimal" min="100" step="any"></div>
+    <button type="button" class="primary" id="addVault">Add to vault</button>
+  </form>
+
+  <div class="stage">
+    <svg class="ingot" viewBox="0 0 560 290" role="img" aria-label="Gold bar showing the estimated value">
+      <defs>
+        <linearGradient id="gTop" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset=".5" stop-color="#f1c76a"/><stop offset="1" stop-color="#d9a441"/></linearGradient>
+        <linearGradient id="gFace" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eebd57"/><stop offset=".55" stop-color="#d59a2f"/><stop offset="1" stop-color="#a8721a"/></linearGradient>
+        <linearGradient id="gShine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff" stop-opacity=".38"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      </defs>
+      <ellipse cx="280" cy="268" rx="250" ry="12" fill="#000" opacity=".28"/>
+      <polygon points="120,50 440,50 492,122 68,122" fill="url(#gTop)"/>
+      <polygon points="68,122 492,122 524,252 36,252" fill="url(#gFace)"/>
+      <polygon points="68,122 492,122 524,252 36,252" fill="url(#gShine)"/>
+      <polygon points="86,134 474,134 500,240 60,240" fill="none" stroke="#7a4f10" stroke-opacity=".35" stroke-width="1.5"/>
+      <rect x="226" y="68" width="108" height="38" rx="7" fill="none" stroke="#8a5a12" stroke-opacity=".6" stroke-width="2"/>
+      <text id="ingotStamp" x="280" y="95" text-anchor="middle" font-size="24" font-weight="800" fill="#7a4f10" fill-opacity=".75">916</text>
+      <text id="ingotVal0" x="281" y="203" text-anchor="middle" font-size="58" font-weight="800" fill="#fff3c9" fill-opacity=".6">$0</text>
+      <text id="ingotVal" x="280" y="201" text-anchor="middle" font-size="58" font-weight="800" fill="#4a2d05">$0</text>
+      <text id="ingotSub" x="280" y="228" text-anchor="middle" font-size="16" font-weight="600" fill="#5c3a08">22K, 10 g</text>
+    </svg>
+
+    <p class="verdict" id="verdict" aria-live="polite">Set the piece details to see its fair value.</p>
+
+    <div class="rangewrap"><svg id="rangeSvg" viewBox="0 0 700 96" role="img" aria-label="Fair value range compared with melt, buy-back and asking price"></svg></div>
+
+    <dl class="stats" id="stats"></dl>
+
+    <div class="pair">
+      <section>
+        <h3>What moves the price</h3>
+        <p class="note">Each factor against a plain new machine-made hallmarked chain of 25 g, in US dollars.</p>
+        <div id="attrib" class="attrib"></div>
+      </section>
+      <section>
+        <h3>Weight and purity grid</h3>
+        <p class="note">Fair value if the weight or purity changed.</p>
+        <div class="gridwrap"><table id="sens" class="sens"></table></div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<!-- OUTLOOK -->
+<section class="view" id="v-outlook" hidden>
+  <div class="bar">
+    <div class="f inline"><label for="hor">Horizon <em id="horVal">12 months</em></label><input id="hor" type="range" min="3" max="36" value="12"></div>
+    <div class="chips" id="scen"></div>
+    <div class="custom" id="customBox" hidden>
+      <div class="f inline"><label for="drift">Yearly drift <em id="driftVal">0%</em></label><input id="drift" type="range" min="-40" max="60" value="0"></div>
+      <div class="f inline"><label for="volm">Volatility <em id="volVal">1.0x</em></label><input id="volm" type="range" min="50" max="250" value="100"></div>
+    </div>
+  </div>
+  <div class="chartbox">
+    <div class="charthead"><h3 id="olTitle">Your piece</h3><div class="seg" id="olSeg"><button data-k="item" aria-pressed="true">Piece</button><button data-k="spot" aria-pressed="false">Gold spot</button></div></div>
+    <div id="olChart" class="chart"></div>
+  </div>
+  <dl class="stats" id="olStats"></dl>
+  <p class="note wide" id="olNote"></p>
+  <section class="chartbox">
+    <h3>How the method did on past months</h3>
+    <p class="note" id="btNote"></p>
+    <div id="btChart" class="chart short"></div>
+  </section>
+</section>
+
+<!-- MARKET -->
+<section class="view" id="v-market" hidden>
+  <dl class="stats" id="mkStats"></dl>
+  <div class="chartbox">
+    <div class="charthead"><h3>Gold, monthly average</h3><div class="seg" id="rangeSeg"><button data-r="36" aria-pressed="false">3y</button><button data-r="60" aria-pressed="true">5y</button><button data-r="0" aria-pressed="false">All</button></div></div>
+    <div id="mkChart" class="chart"></div>
+  </div>
+  <div class="pair">
+    <section class="chartbox"><h3>Below the previous high</h3><div id="ddChart" class="chart short"></div></section>
+    <section class="chartbox"><h3>Yearly volatility, rolling 12 months</h3><div id="volChart" class="chart short"></div></section>
+  </div>
+  <section>
+    <h3>Gold by purity</h3>
+    <div class="gridwrap"><table id="karatTable" class="sens"></table></div>
+  </section>
+</section>
+
+<!-- VAULT -->
+<section class="view" id="v-vault" hidden>
+  <div class="bar"><div class="chips" id="vScen"></div><div class="f inline"><label for="vHor">Outlook <em id="vHorVal">12 months</em></label><input id="vHor" type="range" min="3" max="36" value="12"></div></div>
+  <div id="vaultBody"></div>
+</section>
+</main>
+
+<footer>
+  <p id="foot">Prices are estimates, not an appraisal or financial advice.</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
